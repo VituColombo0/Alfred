@@ -1,195 +1,171 @@
-# Luna: Assistente Pessoal Local de Voz e Automação de Sistema
+# Luna
 
-Assistente de inteligência artificial de operação 100% local, combinando reconhecimento de voz, processamento de linguagem natural por LLM embarcado e controle direto de tarefas no sistema operacional.
+> Assistente pessoal de voz que roda no seu computador: ouve a palavra "Luna", entende o pedido com um LLM local e executa ações no sistema.
 
-[![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![LLM: Qwen 2.5](https://img.shields.io/badge/LLM-Qwen%202.5%201.5B%20(Ollama)-purple.svg)](https://ollama.com/)
-[![STT: Faster-Whisper](https://img.shields.io/badge/STT-Faster--Whisper-teal.svg)](https://github.com/SYSTRAN/faster-whisper)
-[![TTS: Edge-TTS](https://img.shields.io/badge/TTS-Edge--TTS%20PT--BR-darkgreen.svg)](https://github.com/rany2/edge-tts)
-[![Memory: ChromaDB](https://img.shields.io/badge/Memory-ChromaDB%20Vector%20Store-orange.svg)](https://www.trychroma.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![LLM](https://img.shields.io/badge/LLM-Qwen%202.5%201.5B%20(Ollama)-purple) ![STT](https://img.shields.io/badge/STT-Faster--Whisper-teal) ![Plataforma](https://img.shields.io/badge/plataforma-Linux%20%7C%20Windows-lightgrey)
 
----
+## Sumário
 
-## Visão Geral
+- [Sobre](#sobre) · [Funcionalidades](#funcionalidades) · [Arquitetura](#arquitetura) · [Requisitos](#requisitos)
+- [Instalação](#instalação) · [Uso](#uso) · [Configuração](#configuração) · [Testes](#testes)
+- [Estrutura do projeto](#estrutura-do-projeto) · [Licença](#licença)
 
-O projeto **Luna** opera de maneira autônoma no computador do usuário, sem transmissão de áudio para servidores em nuvem. A assistente responde a comandos de voz disparados por palavra de ativação (*wake word*), interpreta a intenção do usuário por meio de um modelo de linguagem leve e aciona comandos de sistema ou sintetiza a resposta falada em tempo real.
+## Sobre
 
-```
-                          [ Microfone Host ]
-                                  │
-                                  ▼
-                        [ Wake Word Detection ]
-                        Gatilho por voz: "Luna"
-                                  │
-                                  ▼
-                     [ STT: Faster-Whisper Local ]
-                      Conversão áudio -> texto
-                                  │
-                                  ▼
-                      [ Orquestrador Central ]
-                                  │
-         ┌────────────────────────┴────────────────────────┐
-         ▼                                                 ▼
-[ Memória Semântica ]                             [ Inferência Local ]
-   ChromaDB Vector                               Qwen 2.5 1.5B via Ollama
-         │                                                 │
-         └────────────────────────┬────────────────────────┘
-                                  │
-                                  ▼
-                     [ Interpretador de Ações ]
-                                  │
-         ┌────────────────────────┴────────────────────────┐
-         ▼                                                 ▼
-[ Execução de Sistema ]                           [ TTS: Edge-TTS ]
-Controle de janelas, volume,                    Resposta sintetizada em
-processos, scripts e shell                      áudio natural (PT-BR)
-```
+A Luna fica ouvindo o microfone até escutar a palavra de ativação. Então transcreve a fala com o
+Faster-Whisper, consulta a memória de longo prazo, pede a resposta a um modelo de linguagem leve
+rodando no Ollama e, conforme a intenção, executa uma ação no sistema e responde em voz.
+Transcrição e LLM rodam localmente; a voz de resposta usa o Edge-TTS.
 
----
+## Funcionalidades
 
-## Módulos e Componentes
+- Ativa por voz com a palavra "Luna" e calibra o microfone na primeira execução.
+- Transcreve localmente com Faster-Whisper.
+- Responde com Qwen 2.5 1.5B via Ollama (respostas curtas, ~1 s).
+- Lembra preferências e conversas em um vault Obsidian com busca vetorial (ChromaDB).
+- Reconhece rostos e descreve a câmera (opcional, modelo `moondream`).
+- Fala em português com a voz neural `pt-BR-ThalitaMultilingualNeural`.
+- Executa ações no sistema:
 
-### 1. Áudio e Reconhecimento de Fala
-- **Wake Word:** Monitoramento contínuo em baixa latência da palavra-chave "Luna".
-- **Transcrição (STT):** Processamento local acelerado via **Faster-Whisper** com calibração automática de limiar de silêncio e ganho de microfone na primeira execução.
-- **Síntese Vocal (TTS):** Geração de fala com prosódia natural em português brasileiro através da voz neural `pt-BR-ThalitaMultilingualNeural`.
-
-### 2. Processamento Cognitivo e Memória
-- **Modelo de Linguagem:** Utiliza o modelo **Qwen 2.5 1.5B** hospedado localmente via daemon do **Ollama**, priorizando baixa latência (tempo médio de resposta ~1 segundo) com respostas conversacionais concisas.
-- **Memória de Longo Prazo:** Indexação de preferências e histórico de sessões em banco vetorial **ChromaDB**, recuperando contexto semântico relevante antes da geração do prompt.
-
-### 3. Orquestração de Ações no Sistema
-A camada de ações (`luna/actions/action_executor.py`) mapeia intenções em chamadas nativas de sistema operacional:
-
-| Categoria | Ações Mapeadas | Exemplo de Comando Falado |
+| Categoria | Ações | Exemplo falado |
 | :--- | :--- | :--- |
-| **Navegação & Web** | Abertura de URLs, pesquisa no buscador padrão | *"Luna, pesquisa no Google sobre WebRTC"* |
-| **Aplicativos** | Lançamento e encerramento de programas instalados | *"Abre o Spotify"* / *"Mata o processo do Chrome"* |
-| **Controle de Sistema**| Volume, nível de brilho, captura de tela, energia | *"Aumenta o volume"* / *"Tira um screenshot"* |
-| **Automação** | Manipulação de clipboard, temporizadores, status de rede | *"Copia isso"* / *"Timer de 10 minutos"* / *"Qual meu IP?"* |
-| **Terminal & Shell** | Execução de comandos e scripts autorizados | *"Roda 'git status' no terminal"* |
+| Web | Abrir sites, pesquisar | "Luna, pesquisa no Google sobre WebRTC" |
+| Aplicativos | Abrir e fechar programas | "Abre o Spotify" / "Mata o processo do Chrome" |
+| Sistema | Volume, brilho, captura de tela, energia | "Aumenta o volume" / "Tira um screenshot" |
+| Automação | Área de transferência, timer, rede | "Timer de 10 minutos" / "Qual meu IP?" |
+| Terminal | Comandos autorizados | "Roda git status no terminal" |
 
-### 4. Atalhos Globais de Teclado
-- `Ctrl+Shift+L`: Alterna visibilidade do terminal interativo da assistente.
-- `Ctrl+Shift+Q`: Encerra graciosamente o processo e descarrega modelos da memória.
+## Arquitetura
 
----
+```mermaid
+flowchart TD
+    MIC[Microfone] --> WW["Wake word: 'Luna'"]
+    WW --> STT["Faster-Whisper (local)"]
+    STT --> ORQ[Orquestrador]
+    ORQ <--> MEM["Memória<br/>Obsidian + ChromaDB"]
+    ORQ <--> LLM["Qwen 2.5 1.5B<br/>Ollama"]
+    ORQ --> ACT[Executor de ações]
+    ORQ --> TTS[Edge-TTS]
+    ACT --> SO[Sistema operacional]
+    TTS --> SPK[Alto-falante]
+```
 
-## Pré-requisitos
+## Requisitos
 
-- **Python 3.10** ou superior
-- **Ollama** instalado com o modelo `qwen2.5:1.5b` baixado (`ollama pull qwen2.5:1.5b`)
-- **Dependências de Sistema:**
-  - **Linux:** `xdotool`, `xclip`, `alsa-utils` (`amixer`)
-  - **Windows:** API Win32 e suporte ao `pyautogui`
-
----
+- Python 3.10 ou superior.
+- [Ollama](https://ollama.com/) com o modelo `qwen2.5:1.5b` (o `install_ollama.sh` instala).
+- Internet para a voz de resposta (Edge-TTS).
+- **Linux:** `xdotool`, `xclip`, `alsa-utils` (`amixer`).
+- **Windows:** suporte a `pyautogui` (API Win32).
+- Opcional: webcam, para o módulo de visão.
 
 ## Instalação
 
-### Instalação Automatizada
+1. Clone o repositório:
 
-**No Linux:**
-```bash
-git clone https://github.com/VituColombo0/Luna.git
-cd Luna
+   ```bash
+   git clone https://github.com/VituColombo0/Luna.git
+   ```
 
-chmod +x install.sh
-./install.sh
-```
+2. Rode o instalador (Linux):
 
-**No Windows:**
-```cmd
-git clone https://github.com/VituColombo0/Luna.git
-cd Luna
-install.bat
-```
+   ```bash
+   cd Luna && chmod +x install.sh && ./install.sh
+   ```
 
-O assistente de instalação configura o ambiente virtual, instala os pacotes do `requirements.txt`, provisiona o modelo no Ollama e cria o arquivo de perfil inicial.
+   No Windows, rode `install.bat`.
 
----
+O instalador cria o ambiente virtual, instala as dependências, prepara o modelo no Ollama e gera
+`config/config.yaml` com o seu perfil.
 
-## Como Iniciar
+Para instalar só uma parte, use os arquivos separados: `requirements-core.txt`,
+`requirements-memory.txt`, `requirements-vision.txt` ou `requirements-full.txt`.
+
+## Uso
 
 ```bash
-# Inicialização padrão com interface de console
-./start.sh          # Linux
-start.bat           # Windows
+./start.sh
+```
 
-# Inicialização em modo headless (segundo plano, sem terminal visível)
+Em segundo plano, sem terminal visível:
+
+```bash
 ./start.sh --headless
 ```
 
----
+No Windows, use `start.bat`.
 
-## Configuração (`config/config.yaml`)
+| Atalho | Ação |
+| :--- | :--- |
+| `Ctrl+Shift+L` | Mostra/esconde o terminal da Luna |
+| `Ctrl+Shift+Q` | Encerra a Luna |
 
-Parâmetros de usuário e execução podem ser personalizados:
+## Configuração
 
-```yaml
-user:
-  name: "Victor"
-  nickname: "Vitu"
+O arquivo é `config/config.yaml` (modelo em [config/config.example.yaml](config/config.example.yaml)).
 
-llm:
-  model: "qwen2.5:1.5b"
-  temperature: 0.3
-  max_tokens: 150
+| Opção | Padrão | Descrição |
+| :--- | :--- | :--- |
+| `user.name` / `user.nickname` / `user.bio` | — | Como a Luna te chama e o que sabe sobre você |
+| `llm.model` | `qwen2.5:1.5b` | Modelo de conversa no Ollama |
+| `llm.vision_model` | `moondream` | Modelo de visão |
+| `llm.temperature` | `0.7` | Criatividade da resposta |
+| `voice.wake_word` | `luna` | Palavra de ativação |
+| `voice.stt_model` | `base` | Tamanho do modelo Whisper |
+| `voice.tts_voice` | `pt-BR-ThalitaMultilingualNeural` | Voz da resposta |
+| `vision.enabled` | `true` | Liga a câmera e o reconhecimento de rosto |
+| `memory.vault_path` | `data/obsidian` | Pasta do vault de memória |
+| `actions.allow_system_commands` | `true` | Permite comandos de sistema |
+| `actions.allowed_paths` | `~`, `~/Documents`… | Pastas em que a Luna pode mexer |
 
-voice:
-  wake_word: "luna"
-  tts_voice: "pt-BR-ThalitaMultilingualNeural"
-  stt_model_size: "base"
+> [!WARNING]
+> Com `allow_system_commands: true` a Luna executa comandos de terminal por voz. Deixe
+> `allowed_paths` restrito ao necessário.
 
-actions:
-  enabled: true
-  allow_system_commands: true
-```
+## Testes
 
----
-
-## Testes e Calibração de Hardware
-
-O repositório inclui utilitários isolados para testar periféricos antes de iniciar a assistente completa:
+Teste o hardware antes de iniciar a assistente completa:
 
 ```bash
-# Diagnóstico de captura e nível de sinal do microfone
 python test_mic.py
+```
 
-# Validação da precisão da palavra de ativação
+```bash
 python test_wake_word.py
+```
 
-# Teste de tempo de resposta e acurácia do Faster-Whisper
+```bash
 python test_whisper.py
 ```
 
----
+Mostram, respectivamente, o nível do microfone, se a palavra "Luna" é detectada e o tempo e a
+qualidade da transcrição.
 
-## Estrutura do Projeto
+## Estrutura do projeto
 
 ```text
 Luna/
 ├── luna/
-│   ├── __main__.py          # Ponto de entrada da aplicação
-│   ├── core/                # Orquestrador central e atalhos globais
-│   ├── brain/               # Cliente de integração com Ollama
-│   ├── voice/               # Módulos de captura, STT, TTS e wake word
-│   ├── actions/             # Handlers de automação e comandos do SO
-│   ├── memory/              # Gerenciador de vetores e contexto ChromaDB
-│   ├── vision/              # Módulo experimental de visão computacional
-│   ├── ui/                  # Interface visual e feedback de status
-│   └── utils/               # Configuração e logging
-├── config/                  # Definições em YAML
-├── test_mic.py              # Script de teste de microfone
-├── test_wake_word.py        # Script de validação da wake word
-├── test_whisper.py          # Script de validação de transcrição
-├── install.sh / install.bat # Scripts de instalação
-└── README.md                # Documentação técnica
+│   ├── __main__.py      # ponto de entrada
+│   ├── core/            # orquestrador e atalhos globais
+│   ├── brain/           # cliente do Ollama
+│   ├── voice/           # wake word, STT, TTS, calibração
+│   ├── actions/         # ações no sistema operacional
+│   ├── memory/          # memória Obsidian + ChromaDB
+│   ├── vision/          # câmera e reconhecimento de rosto
+│   ├── ui/              # exibição de status
+│   └── utils/           # configuração e logs
+├── config/              # config.example.yaml
+├── data/                # rostos e memória (locais)
+├── install.sh / install.bat / install_ollama.sh
+├── start.sh / start.bat
+└── test_mic.py, test_wake_word.py, test_whisper.py
 ```
 
----
+## Equipe
+
+Desenvolvido por Victor Colombo.
 
 ## Licença
 
-Distribuído sob a licença MIT. Veja [LICENSE](LICENSE) para mais detalhes.
+Todos os direitos reservados (o repositório ainda não tem arquivo de licença).
